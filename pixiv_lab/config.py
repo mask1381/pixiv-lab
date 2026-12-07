@@ -64,7 +64,10 @@ def env_config(batch: dict) -> dict:
     )
     set_storage_chat(str(batch.get("storage_chat_id") or "").strip())
 
-    missing = [n for n, v in [("PIXIV_REFRESH_TOKEN", refresh), ("target_chat_id (batch)", chat)] if not v]
+    req = [("PIXIV_REFRESH_TOKEN", refresh)]
+    if not dry_run:
+        req.append(("target_chat_id (batch)", chat))
+    missing = [n for n, v in req if not v]
     if missing:
         raise SystemExit("Missing required: " + ", ".join(missing))
 
