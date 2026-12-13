@@ -48,7 +48,7 @@ RECENT_KEEP = 40
 NSFW_MAX_WAIT_DAYS = 3
 
 DEFAULT_SCHEDULE = {
-    "timezone": "Asia/Tehran", "lead_minutes": 10, "window_hours": 24, "max_scheduled": 95,
+    "timezone": "Asia/Tehran", "lead_minutes": 10, "window_hours": 0, "max_scheduled": 95,
     "pool_pages": 2, "slot_tolerance_minutes": 5,
     "fallback_types": {"zip": ["post"], "post": []},
     "slots": [{"time": f"{h:02d}:00", "type": "post"} for h in range(0, 24, 2)],
@@ -65,9 +65,7 @@ class Slot:
 
 
 def load_schedule(send: dict | None = None) -> dict:
-    path = CONFIG_DIR / "schedule.json"
-    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    conf = {**DEFAULT_SCHEDULE, **data}
+    conf = {**DEFAULT_SCHEDULE}
     send = send if isinstance(send, dict) else {}
     hours = send.get("hours") or send.get("slots") or []
     times = []
@@ -79,10 +77,12 @@ def load_schedule(send: dict | None = None) -> dict:
                 times.append({"time": str(item["time"]), "type": str(item.get("type") or "post")})
     if times:
         conf["slots"] = times
-    if send.get("window_h"):
+    if "window_h" in send and send["window_h"] is not None:
         conf["window_hours"] = int(send["window_h"])
     if send.get("lead_min"):
         conf["lead_minutes"] = int(send["lead_min"])
+    if send.get("max_scheduled"):
+        conf["max_scheduled"] = int(send["max_scheduled"])
     if send.get("timezone"):
         conf["timezone"] = str(send["timezone"])
     return conf
@@ -92,14 +92,17 @@ def upcoming_slots(conf: dict, now: datetime) -> list[Slot]:
     tz = ZoneInfo(conf["timezone"])
     now = now.astimezone(tz)
     start = now + timedelta(minutes=int(conf["lead_minutes"]))
-    end = now + timedelta(hours=int(conf["window_hours"]))
+    win_h = int(conf.get("window_hours") or 0)
+    end = now + timedelta(hours=win_h) if win_h > 0 else None
+    slots_per_day = max(1, len(conf["slots"]))
+    days = min(30, max(3, (win_h // 24) + 2 if win_h > 0 else (int(conf.get("max_scheduled") or 95) // slots_per_day) + 3))
     out: list[Slot] = []
-    for day in range(0, 3):
+    for day in range(0, days):
         d = (now + timedelta(days=day)).date()
         for s in conf["slots"]:
             hh, mm = (int(x) for x in str(s["time"]).split(":"))
             dt = datetime(d.year, d.month, d.day, hh, mm, tzinfo=tz)
-            if start <= dt < end:
+            if dt >= start and (end is None or dt < end):
                 out.append(Slot(dt, str(s["type"])))
     out.sort(key=lambda s: s.when)
     return out

@@ -39,7 +39,7 @@ ACK_GAP = 1.2       # seconds between messages to the group
 
 # What the bot's lab registry calls this machine. Channel-agnostic by name.
 KIND = "pixiv"
-ACK_VERB = "px"
+ACK_VERB = "item"
 
 
 async def _connect():
@@ -106,16 +106,9 @@ class AckSink:
         time.sleep(ACK_GAP)
 
     def posted(self, delta: dict) -> None:
-        cur, size = [], 0
         for k, v in delta.items():
-            item = f"{k}={v}"
-            if cur and size + len(item) + 1 > CHUNK:
-                self._send(f"/ack {self.batch_id} {ACK_VERB} {' '.join(cur)}")
-                cur, size = [], 0
-            cur.append(item)
-            size += len(item) + 1
-        if cur:
-            self._send(f"/ack {self.batch_id} {ACK_VERB} {' '.join(cur)}")
+            st = "skipped" if str(v).startswith("skipped") else "sent"
+            self._send(f"/ack {self.batch_id} item {k}={v} {st} - -")
 
     def blob(self, kind: str, data) -> None:
         raw = json.dumps(data, separators=(",", ":")).replace(" ", "\\u0020")

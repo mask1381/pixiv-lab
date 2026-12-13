@@ -122,6 +122,25 @@ check("brand tag normalized", T.get_brand_tag() == "#MyChannel", T.get_brand_tag
 T.set_brand_tag("")
 check("empty brand tag clears", T.get_brand_tag() == "", T.get_brand_tag())
 
+# 8) bot schema sync check (fails if bot pixiv.rules.json drifts from rules.ALLOWED_KEYS)
+import json as _json
+from pathlib import Path as _Path
+_schema_path = _Path(__file__).resolve().parent.parent / "triggeraidabot" / "docs" / "schemas" / "pixiv.rules.json"
+if _schema_path.exists():
+    from pixiv_lab.rules import ALLOWED_KEYS as _ALLOWED_KEYS
+    _bot_keys = set(_json.loads(_schema_path.read_text(encoding="utf-8"))["keys"].keys())
+    check("pixiv schema matches bot", _bot_keys == _ALLOWED_KEYS, {"bot_only": sorted(_bot_keys - _ALLOWED_KEYS), "machine_only": sorted(_ALLOWED_KEYS - _bot_keys)})
+
 print()
+# 8) contract ack grammar check
+import json as _cjson, re as _cre
+from pathlib import Path as _CPath
+_cpath = _CPath(__file__).resolve().parent.parent / "triggeraidabot" / "docs" / "schemas" / "contract.json"
+if _cpath.exists():
+    _pats = _cjson.loads(_cpath.read_text(encoding="utf-8"))["ack"]["patterns"]
+    check("pixiv ack item grammar", bool(_cre.match(_pats["item"], "/ack wl-1 item pixiv:123=sent sent - -")))
+    check("pixiv ack blob grammar", bool(_cre.match(_pats["blob"], "/ack wl-1 blob rt 1 1 {}")))
+    check("pixiv ack done grammar", bool(_cre.match(_pats["done"], "/ack wl-1 done")))
+
 print("all checks passed") if not failures else print(f"{len(failures)} FAILURE(S)")
 sys.exit(1 if failures else 0)
