@@ -177,12 +177,17 @@ def merge_singles(items: list[dict], conf: dict, rules: dict) -> list[dict]:
 
 
 def merge_small_nsfw(pools: dict[str, dict]) -> None:
-    """NSFW posts under BOT_MIN pages are combined (same artist + artists in rules.merge_with)
-    until the bundle has >= BOT_MIN pages. Leftovers wait NSFW_MAX_WAIT_DAYS, then go alone."""
+    """NSFW posts under BOT_MIN pages are combined only when merging is enabled for the artist/channel."""
     now = datetime.now(timezone.utc)
     taken: set[str] = set()
     for uid, pool in pools.items():
-        partners = [uid] + [str(x) for x in get_rule(pool["rules"], "merge_with", default=[]) if str(x) in pools]
+        rules = pool["rules"]
+        merge_singles_on = bool(get_rule(rules, "pages", "merge_singles", default=None))
+        law_merge_on = bool(get_rule(rules, "law", "merge", "enabled", default=False))
+        raw_partners = [str(x) for x in get_rule(rules, "merge_with", default=[]) if str(x) in pools]
+        if not (merge_singles_on or law_merge_on or raw_partners):
+            continue
+        partners = [uid] + raw_partners
         small = [
             it for p in dict.fromkeys(partners) for it in pools[p]["items"]
             if it["_nsfw"] and it["_method"] == "post" and it["_pages"] < BOT_MIN
